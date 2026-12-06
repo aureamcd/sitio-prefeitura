@@ -683,7 +683,19 @@ export default function ReceitasPage() {
       const d = (r as any).updated_at || (r as any).created_at || '';
       if (d > maxDate) maxDate = d;
     }
-    return maxDate ? maxDate.split('T')[0] : today;
+    if (!maxDate) return today;
+    if (maxDate.includes('T')) {
+      const dt = new Date(maxDate);
+      if (!isNaN(dt.getTime())) {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Sao_Paulo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(dt);
+      }
+    }
+    return maxDate.split('T')[0];
   }, [rawData, today]);
 
   // --- Handlers ---

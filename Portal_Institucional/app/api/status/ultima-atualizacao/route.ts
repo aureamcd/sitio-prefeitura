@@ -36,6 +36,7 @@ export async function GET() {
     const maxTime = dates.length > 0 ? Math.max(...dates) : Date.now();
     const dateObj = new Date(maxTime);
     const formattedDate = dateObj.toLocaleDateString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
       day: "2-digit",
       month: "2-digit",
       year: "numeric"
@@ -57,7 +58,7 @@ export async function GET() {
     return NextResponse.json(
       {
         error: "Erro ao consultar última atualização",
-        date: new Date().toLocaleDateString("pt-BR")
+        date: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
       },
       {
         status: 500,

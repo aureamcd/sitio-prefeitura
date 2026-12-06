@@ -12,7 +12,14 @@ export function useTodayDate(): string {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDate(new Date().toISOString().split('T')[0]);
+    setDate(
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date())
+    );
   }, []);
 
   return date;

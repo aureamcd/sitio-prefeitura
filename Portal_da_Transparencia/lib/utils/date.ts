@@ -23,7 +23,12 @@
  * Returns today's date in YYYY-MM-DD format (for server components or non-hook use).
  */
 export function getTodayDate(): string {
-  return new Date().toISOString().split('T')[0];
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
 
 /**
