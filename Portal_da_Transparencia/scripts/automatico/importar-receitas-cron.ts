@@ -532,6 +532,42 @@ export async function executarSincronizacaoSemanalReceitas(mesesAlvo?: string[])
     await supabase.rpc("atualizar_receitas_analiticas");
   }
 
+  // 5. Atualizar receitas_mensais (mês atual e anterior) de forma não-destrutiva, se a tabela já existir
+  try {
+    const { error: checkErr } = await supabase.from("receitas_mensais").select("id").limit(1);
+    if (!checkErr) {
+      const mesAtualNum = agora.getMonth() + 1;
+      const mesesParaSync = mesAtualNum > 1 ? [mesAtualNum - 1, mesAtualNum] : [mesAtualNum];
+      for (const mesNum of mesesParaSync) {
+        const mesStr = String(mesNum).padStart(2, "0");
+        const lastDay = String(new Date(anoAtual, mesNum, 0).getDate()).padStart(2, "0");
+        for (const emp of empresas) {
+          const urlMes = `${FIORILLI_BASE_URL}/?ConectarExercicio=${anoAtual}&Listagem=ReceitaOrcamentaria&DiaInicioPeriodo=01&MesInicialPeriodo=${mesStr}&DiaFinalPeriodo=${lastDay}&MesFinalPeriodo=${mesStr}&Ano=${anoAtual}&Empresa=${emp.codigo}&MostraDadosConsolidado=False`;
+          const respMes = await fetch(urlMes, { headers: { Accept: "application/json" } });
+          if (!respMes.ok) continue;
+          const dadosMes = JSON.parse((await respMes.text()).replace(/^\uFEFF/, ""));
+          if (!Array.isArray(dadosMes) || dadosMes.length === 0) continue;
+
+          const dedup = new Map<string, any>();
+          for (const item of dadosMes) {
+            if (!item.CODIGO) continue;
+            const reg = { ...montarRegistroOrcamentario(item, emp, anoAtual), mes: mesNum };
+            dedup.set(reg.codigo_contabil, reg);
+          }
+          const regs = Array.from(dedup.values());
+          for (let i = 0; i < regs.length; i += 200) {
+            await supabase
+              .from("receitas_mensais")
+              .upsert(regs.slice(i, i + 200), { onConflict: "ano,mes,empresa,codigo_contabil" });
+          }
+        }
+      }
+      console.log(`📅 [CRON RECEITAS] receitas_mensais atualizada para os meses: ${mesesParaSync.join(", ")}.`);
+    }
+  } catch (errMensal) {
+    console.warn("⚠️ Aviso ao atualizar receitas_mensais no cron:", errMensal);
+  }
+
   console.log(`\n====================================`);
   console.log(`✅ SINCRONIZAÇÃO CONCLUÍDA COM SUCESSO!`);
   console.log(`📊 Registros Existentes Atualizados (Delta): ${atualizados}`);

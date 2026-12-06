@@ -42,20 +42,46 @@ export default function DataForm({ slug: slugProp, mode, initialData }: Props) {
 
   const emptyForm: Record<string, any> = {};
   config.formFields.forEach((field) => {
-    emptyForm[field.key] = field.type === "number" ? 0 : "";
+    emptyForm[field.key] = field.type === "number" ? (field.required ? 0 : "") : "";
   });
   emptyForm.ano = new Date().getFullYear();
+  if (config.slug === "emendas" || config.table === "cadastro_emendas") {
+    emptyForm.esfera = "FEDERAL";
+  }
 
   const [form, setForm] = useState<Record<string, any>>(() => {
     if (initialData) {
       const data: Record<string, any> = {};
       config.formFields.forEach((field) => {
-        data[field.key] = initialData[field.key] ?? (field.type === "number" ? 0 : "");
+        data[field.key] = initialData[field.key] ?? (field.type === "number" ? (field.required ? 0 : "") : "");
       });
-      // Garantir suporte a tipo/modalidade e valor_repassado em cadastro_emendas
+      // Hidratar todos os campos 3.1–3.15 a partir do raw_json em cadastro_emendas
       if (config.slug === "emendas" || config.table === "cadastro_emendas") {
-        data.tipo = initialData.tipo ?? initialData?.raw_json?.modalidade ?? initialData?.raw_json?.tipo ?? "";
-        data.valor_repassado = initialData.valor_repassado ?? initialData?.raw_json?.valor_repassado ?? 0;
+        const rj = initialData?.raw_json || {};
+        const plano = rj.plano_trabalho || {};
+        const conta = rj.conta_especifica || {};
+        const exec = rj.execucao || {};
+
+        data.esfera = (rj.esfera || "FEDERAL").toUpperCase();
+        data.parlamentar = rj.parlamentar_proponente ?? initialData.parlamentar ?? "";
+        data.partido = rj.partido ?? "";
+        data.tipo = rj.modalidade ?? rj.tipo ?? "";
+        data.funcao = rj.funcao ?? "";
+        data.beneficiario = rj.orgao_executor ?? initialData.beneficiario ?? "";
+        data.plano_trabalho_status = plano.status ?? "";
+        data.plano_trabalho_url = plano.url ?? "";
+        data.banco = conta.banco ?? rj.banco ?? "";
+        data.agencia = conta.agencia ?? rj.agencia ?? "";
+        data.conta_corrente = conta.conta ?? rj.conta_corrente ?? "";
+        data.credor = rj.credor ?? "";
+        data.valor_repassado = exec.valor_recebido ?? rj.valor_repassado ?? "";
+        data.valor_empenhado = exec.valor_empenhado ?? rj.valor_empenhado ?? "";
+        data.valor_liquidado = exec.valor_liquidado ?? rj.valor_liquidado ?? "";
+        data.valor_pago = exec.valor_pago ?? rj.valor_pago ?? "";
+        data.empenho = exec.numero_empenho ?? rj.empenho ?? "";
+        data.ordem_bancaria = exec.ordem_bancaria ?? rj.ordem_bancaria ?? "";
+        data.situacao = exec.situacao ?? rj.situacao ?? "";
+        data.instrumentos_vinculados = rj.instrumentos_vinculados ?? "";
       }
       // Garantir campos do PDF também na edição
       data.arquivo_r2_url = initialData?.arquivo_r2_url || initialData?.pdf_url || initialData?.url_arquivo || "";
@@ -174,19 +200,132 @@ export default function DataForm({ slug: slugProp, mode, initialData }: Props) {
     // ── Ajustes específicos para cadastro_emendas (evita erro PGRST204 de colunas inexistentes) ──
     if (config.slug === "emendas" || config.table === "cadastro_emendas") {
       const currentRaw = initialData?.raw_json || {};
-      payload.raw_json = {
-        ...currentRaw,
-        modalidade: payload.tipo || currentRaw.modalidade || currentRaw.tipo || "",
-        tipo: payload.tipo || currentRaw.tipo || "",
-        valor_repassado: payload.valor_repassado ?? currentRaw.valor_repassado ?? 0,
+      const toOptStr = (v: unknown) => {
+        const s = String(v ?? "").trim();
+        return s.length > 0 ? s : null;
       };
+      const toOptNum = (v: unknown) => {
+        if (v === "" || v === null || v === undefined) return null;
+        const n = Number(v);
+        return Number.isNaN(n) ? null : n;
+      };
+
+      const planoUrl = toOptStr(payload.plano_trabalho_url);
+      const planoStatus = toOptStr(payload.plano_trabalho_status);
+      const prevPlanoDocs = Array.isArray(currentRaw?.plano_trabalho?.documentos)
+        ? currentRaw.plano_trabalho.documentos
+        : [];
+      const planoDocs = planoUrl
+        ? prevPlanoDocs.some((d: any) => d?.url === planoUrl)
+          ? prevPlanoDocs
+          : [{ title: "Plano de Trabalho", url: planoUrl }, ...prevPlanoDocs]
+        : prevPlanoDocs;
+
+      const banco = toOptStr(payload.banco);
+      const agencia = toOptStr(payload.agencia);
+      const conta = toOptStr(payload.conta_corrente);
+
+      const valorRecebido = toOptNum(payload.valor_repassado);
+      const valorEmpenhado = toOptNum(payload.valor_empenhado);
+      const valorLiquidado = toOptNum(payload.valor_liquidado);
+      const valorPago = toOptNum(payload.valor_pago);
+      const numeroEmpenho = toOptStr(payload.empenho);
+      const ordemBancaria = toOptStr(payload.ordem_bancaria);
+      const situacao = toOptStr(payload.situacao);
+      const hasExec =
+        valorRecebido !== null ||
+        valorEmpenhado !== null ||
+        valorLiquidado !== null ||
+        valorPago !== null ||
+        numeroEmpenho !== null ||
+        ordemBancaria !== null ||
+        situacao !== null;
+
       if (payload.arquivo_r2_url || form.arquivo_r2_url) {
         payload.pdf_url = payload.arquivo_r2_url || form.arquivo_r2_url;
       }
-      delete payload.tipo;
-      delete payload.valor_repassado;
-      delete payload.arquivo_r2_url;
-      delete payload.arquivo_nome;
+
+      const prevOutros = Array.isArray(currentRaw?.outros_documentos)
+        ? currentRaw.outros_documentos
+        : [];
+      const outrosDocs =
+        payload.pdf_url && !prevOutros.some((d: any) => d?.url === payload.pdf_url)
+          ? [{ title: "Documento Principal", url: payload.pdf_url }, ...prevOutros]
+          : prevOutros;
+
+      payload.raw_json = {
+        ...currentRaw,
+        esfera: toOptStr(payload.esfera) || "FEDERAL",
+        parlamentar_proponente: toOptStr(payload.parlamentar),
+        partido: toOptStr(payload.partido),
+        codigo_identificador: currentRaw.codigo_identificador || toOptStr(payload.numero_emenda),
+        modalidade: toOptStr(payload.tipo),
+        tipo: toOptStr(payload.tipo),
+        funcao: toOptStr(payload.funcao),
+        orgao_executor: toOptStr(payload.beneficiario),
+        plano_trabalho:
+          planoStatus || planoUrl || planoDocs.length > 0
+            ? { status: planoStatus, url: planoUrl, documentos: planoDocs }
+            : null,
+        conta_especifica:
+          banco || agencia || conta
+            ? {
+                banco,
+                agencia,
+                conta,
+                observacao: currentRaw?.conta_especifica?.observacao || null,
+              }
+            : null,
+        credor: toOptStr(payload.credor),
+        execucao: hasExec
+          ? {
+              valor_recebido: valorRecebido,
+              valor_empenhado: valorEmpenhado,
+              valor_liquidado: valorLiquidado,
+              valor_pago: valorPago,
+              numero_empenho: numeroEmpenho,
+              data_empenho: currentRaw?.execucao?.data_empenho || null,
+              ordem_bancaria: ordemBancaria,
+              data_pagamento: currentRaw?.execucao?.data_pagamento || null,
+              situacao,
+            }
+          : null,
+        instrumentos_vinculados: toOptStr(payload.instrumentos_vinculados),
+        outros_documentos: outrosDocs,
+        valor_repassado: valorRecebido,
+        valor_empenhado: valorEmpenhado,
+        valor_liquidado: valorLiquidado,
+        valor_pago: valorPago,
+        empenho: numeroEmpenho,
+        ordem_bancaria: ordemBancaria,
+        situacao,
+        banco,
+        agencia,
+        conta_corrente: conta,
+      };
+
+      [
+        "esfera",
+        "partido",
+        "tipo",
+        "funcao",
+        "plano_trabalho_status",
+        "plano_trabalho_url",
+        "banco",
+        "agencia",
+        "conta_corrente",
+        "credor",
+        "valor_repassado",
+        "valor_empenhado",
+        "valor_liquidado",
+        "valor_pago",
+        "empenho",
+        "ordem_bancaria",
+        "situacao",
+        "instrumentos_vinculados",
+        "arquivo_r2_url",
+        "arquivo_nome",
+      ].forEach((k) => delete payload[k]);
     }
 
     // ── Verificação de duplicata (apenas licitações) ──

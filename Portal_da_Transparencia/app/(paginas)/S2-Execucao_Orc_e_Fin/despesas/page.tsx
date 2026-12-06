@@ -597,7 +597,12 @@ export default function DespesasPage() {
         if (filters.entidade) query = query.eq('empresa', filters.entidade);
         if (filters.ano) query = query.eq('ano', filters.ano);
         if (filters.mes) {
-          query = query.ilike('data_empenho', `${filters.ano || '2026'}-${filters.mes}%`);
+          const anoNum = Number(filters.ano || new Date().getFullYear());
+          const mesNum = Number(filters.mes);
+          const lastDay = String(new Date(anoNum, mesNum, 0).getDate()).padStart(2, '0');
+          query = query
+            .gte('data_empenho', `${anoNum}-${filters.mes}-01`)
+            .lte('data_empenho', `${anoNum}-${filters.mes}-${lastDay}`);
         }
         if (filters.busca) {
           query = query.or(
@@ -645,6 +650,14 @@ export default function DespesasPage() {
         let query = supabase.schema('transparencia').from('despesas_extra_orcamentarias').select('*');
         if (filters.entidade) query = query.eq('empresa', filters.entidade);
         if (filters.ano) query = query.eq('ano', filters.ano);
+        if (filters.mes) {
+          const anoNum = Number(filters.ano || new Date().getFullYear());
+          const mesNum = Number(filters.mes);
+          const lastDay = String(new Date(anoNum, mesNum, 0).getDate()).padStart(2, '0');
+          query = query
+            .gte('data', `${anoNum}-${filters.mes}-01`)
+            .lte('data', `${anoNum}-${filters.mes}-${lastDay}`);
+        }
         if (filters.busca) {
           query = query.or(
             `descricao.ilike.%${filters.busca}%,nomenclatura.ilike.%${filters.busca}%` +
@@ -664,7 +677,7 @@ export default function DespesasPage() {
     }
     const timer = setTimeout(fetchExtra, 300);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [activeTab, filters.ano, filters.busca, filters.entidade, supabase]);
+  }, [activeTab, filters.ano, filters.mes, filters.busca, filters.entidade, supabase]);
 
   // ── Buscar restos a pagar ──
   useEffect(() => {
@@ -805,6 +818,7 @@ export default function DespesasPage() {
         onClear={handleClear}
         anosLoading={anosLoading}
         empresas={EMPRESAS.filter(e => e.codigo !== '2')}
+        hideMes={activeTab === 'restos_a_pagar'}
         hideTodosAno={true}
       >
         {activeTab === 'empenhos' && (

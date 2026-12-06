@@ -390,14 +390,15 @@ export default function ReceitasPage() {
   const [receitasExtraError, setReceitasExtraError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  const isHistorico = filters.ano === "2023" || filters.ano === "2024" || filters.ano === "2025";
+  const isHistorico = !filters.mes && (filters.ano === "2023" || filters.ano === "2024" || filters.ano === "2025");
 
   const supabase = createBrowserClient();
   const filterKey = `${filters.ano}-${filters.mes}-${filters.busca}-${filters.entidade}`;
   const hasActiveFilters = !!(filters.ano || filters.mes || filters.busca || filters.entidade);
 
   // --- Fetch receitas (arrecadação) — dados agregados para o dashboard ---
-  // Apenas para anos não-históricos (2026+). Para 2023-2025, o HistoricoTable faz a própria query.
+  // Para 2023-2025 sem filtro de mês, o HistoricoTable faz a própria query.
+  // Quando um mês é selecionado, consulta transparencia.receitas_mensais usando arrecadado_periodo.
   useEffect(() => {
     if (isHistorico) {
       setRawData([]);
@@ -413,9 +414,10 @@ export default function ReceitasPage() {
       setExpanded(new Set());
 
       try {
+        const tabela = filters.mes ? 'receitas_mensais' : 'receitas';
         let query = supabase
           .schema('transparencia')
-          .from('receitas')
+          .from(tabela)
           .select('*');
 
         if (filters.entidade) {
@@ -428,6 +430,10 @@ export default function ReceitasPage() {
           query = query.eq('ano', Number(filters.ano));
         }
 
+        if (filters.mes) {
+          query = query.eq('mes', Number(filters.mes));
+        }
+
         if (filters.categoria_economica) {
           query = query.like('codigo_limpo', `${filters.categoria_economica}%`);
         }
@@ -438,10 +444,24 @@ export default function ReceitasPage() {
         if (cancelled) return;
 
         if (queryError) {
-          setError(queryError.message);
+          const msg = (queryError.message || '').toLowerCase();
+          if (filters.mes && (queryError.code === '42P01' || msg.includes('does not exist') || msg.includes('could not find the table'))) {
+            setError('Dados mensais ainda não inicializados no banco.');
+          } else {
+            setError(queryError.message);
+          }
           setRawData([]);
         } else if (result) {
-          setRawData(result as any);
+          if (filters.mes) {
+            setRawData(
+              result.map((r: any) => ({
+                ...r,
+                arrecadado_total: Number(r.arrecadado_periodo) || 0,
+              }))
+            );
+          } else {
+            setRawData(result as any);
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -458,7 +478,7 @@ export default function ReceitasPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [filters.ano, filters.entidade, filters.categoria_economica, supabase, isHistorico]);
+  }, [filters.ano, filters.mes, filters.entidade, filters.categoria_economica, supabase, isHistorico]);
 
   // --- Fetch dívida ativa ---
   useEffect(() => {
@@ -707,7 +727,7 @@ export default function ReceitasPage() {
         anosLoading={anosLoading}
         empresas={EMPRESAS.filter(e => e.codigo !== '2')}
         hideConsolidado={isHistorico}
-        hideMes={activeTab !== 'receitas_extra'}
+        hideMes={activeTab === 'divida_ativa'}
         hideTodosAno={true}
       >
         {activeTab === 'arrecadacao' && (
