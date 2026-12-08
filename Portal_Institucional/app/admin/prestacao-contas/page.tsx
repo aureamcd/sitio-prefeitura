@@ -162,27 +162,39 @@ export default function AdminPrestacaoContasPage() {
     for (let i = 0; i < files.length; i++) {
       setUploadProgress({ current: i + 1, total: files.length });
       const file = files[i];
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("tipo", bulkTipo);
-      formData.append("ano", bulkAno);
 
       try {
-        const res = await fetch("/api/admin/prestacao-contas/upload", {
+        const resPresigned = await fetch("/api/admin/presigned-url", {
           method: "POST",
-          body: formData,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileName: file.name,
+            fileType: file.type || "application/pdf",
+            tabela: "prestacao-contas",
+            tipo: bulkTipo,
+            ano: bulkAno,
+          }),
         });
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `HTTP ${res.status}: ${res.statusText}`);
+        if (!resPresigned.ok) {
+          const errData = await resPresigned.json().catch(() => ({}));
+          throw new Error(errData.error || `HTTP ${resPresigned.status}: ${resPresigned.statusText}`);
         }
-        const data = await res.json();
+        const data = await resPresigned.json();
+
+        const resPut = await fetch(data.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": file.type || "application/pdf" },
+          body: file,
+        });
+        if (!resPut.ok) {
+          throw new Error(`Erro no upload direto R2 (HTTP ${resPut.status})`);
+        }
 
         const { error } = await supabase.from("publicacoes").insert([{
           titulo: "Documento pendente (" + file.name + ")",
           tipo: bulkTipo,
           ano: bulkAno,
-          arquivo_r2_url: data.url,
+          arquivo_r2_url: data.publicUrl,
         }]);
         
         if (error) {

@@ -13,7 +13,7 @@ const s3Client = new S3Client({
 
 export async function POST(request: Request) {
   try {
-    const { fileName, fileType, tabela, ano } = await request.json();
+    const { fileName, fileType, tabela, tipo, ano } = await request.json();
 
     if (!fileName) {
       return NextResponse.json({ error: "Nome do arquivo não fornecido" }, { status: 400 });
@@ -27,20 +27,46 @@ export async function POST(request: Request) {
     const base = fileName.replace(`.${ext}`, "").toLowerCase().replace(/[^\w.-]/g, "_").replace(/_{2,}/g, "_");
     const safeFileName = `${Date.now()}_${base}.${ext}`;
 
-    // Determinar pasta com base na tabela
+    const normalize = (v: string) =>
+      v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+    // Determinar pasta com base na tabela / tipo
     let folder = "documentos";
-    if (tabela) {
-      const t = tabela.toLowerCase();
-      if (t.includes("contratos")) folder = "contratos";
-      else if (t.includes("licitacoes")) folder = "licitacoes";
-      else if (t === "diarias") folder = "diarias";
-      else if (t === "obras") folder = "obras";
-      else if (t === "servidores") folder = "servidores";
-      else if (t === "emendas") folder = "emendas";
-      else if (t === "transferencias") folder = "transferencias";
-      else if (t === "receitas") folder = "receitas";
-      else if (t === "despesas") folder = "despesas";
-      else folder = "documentos";
+    const t = tabela ? normalize(String(tabela)) : "";
+    const tipoNorm = tipo ? normalize(String(tipo)) : "";
+
+    if (t === "legislacoes" || t === "leis_normas" || (!t && tipoNorm)) {
+      if (tipoNorm === "lei" || tipoNorm === "lei complementar") folder = "leis";
+      else if (tipoNorm === "decreto") folder = "decretos";
+      else if (tipoNorm === "portaria") folder = "portarias";
+      else if (tipoNorm === "resolucao") folder = "resolucoes";
+      else if (tipoNorm === "contrato") folder = "contratos";
+      else if (tipoNorm === "licitacao") folder = "licitacoes";
+      else if (tipoNorm === "diario") folder = "diarios";
+      else if (tipoNorm === "publicacao") folder = "publicacoes";
+      else folder = "documentos-setoriais";
+    } else if (t === "publicacoes") {
+      folder = "publicacoes";
+    } else if (t === "prestacao-contas" || t === "prestacao_contas") {
+      folder = "prestacao-contas";
+    } else if (t.includes("contratos")) {
+      folder = "contratos";
+    } else if (t.includes("licitacoes")) {
+      folder = "licitacoes";
+    } else if (t === "diarias") {
+      folder = "diarias";
+    } else if (t === "obras") {
+      folder = "obras";
+    } else if (t === "servidores") {
+      folder = "servidores";
+    } else if (t === "emendas") {
+      folder = "emendas";
+    } else if (t === "transferencias") {
+      folder = "transferencias";
+    } else if (t === "receitas") {
+      folder = "receitas";
+    } else if (t === "despesas") {
+      folder = "despesas";
     }
 
     const yearFolder = ano || new Date().getFullYear().toString();
@@ -61,11 +87,12 @@ export async function POST(request: Request) {
     }
     const publicUrl = `${publicUrlBase}/${filePath}`;
 
-    return NextResponse.json({ 
-        uploadUrl, 
-        publicUrl, 
-        fileName: safeFileName,
-        caminho_r2: filePath
+    return NextResponse.json({
+      uploadUrl,
+      publicUrl,
+      fileName: safeFileName,
+      caminho_r2: filePath,
+      fileExtension: ext,
     });
   } catch (error: any) {
     console.error("Erro ao gerar Presigned URL:", error);

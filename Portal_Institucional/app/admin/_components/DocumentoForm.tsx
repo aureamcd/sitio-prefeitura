@@ -147,36 +147,46 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
     setUploading(true);
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const uploadUrl = tabelaDestino === "legislacoes"
-        ? "/api/admin/legislacoes/upload"
-        : "/api/admin/publicacoes/upload";
-
-      // Adiciona tipo e ano para leg
-      if (tabelaDestino === "legislacoes") {
-        formData.append("tipo", form.tipo);
-        formData.append("ano", String(form.ano));
-      } else {
-        formData.append("tipo", "publicacao");
-      }
-
-      const res = await fetch(uploadUrl, {
+      const resPresigned = await fetch("/api/admin/presigned-url", {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: file.name,
+          fileType: file.type || "application/pdf",
+          tabela: tabelaDestino,
+          tipo: tabelaDestino === "legislacoes" ? form.tipo : "publicacao",
+          ano: String(form.ano || new Date().getFullYear()),
+        }),
       });
 
-      const json = await res.json();
-
-      if (!res.ok || json.error) {
-        throw new Error(json.error || "Erro desconhecido no upload");
+      if (!resPresigned.ok) {
+        const errText = await resPresigned.text();
+        let errMsg = errText;
+        try {
+          const parsed = JSON.parse(errText);
+          if (parsed?.error) errMsg = parsed.error;
+        } catch {
+          // keep text
+        }
+        throw new Error(errMsg || `HTTP ${resPresigned.status}`);
       }
 
-      setForm(prev => ({ ...prev, arquivo_r2_url: json.url, arquivo_nome: json.fileName }));
-      setPdfPreview(json.url);
+      const json = await resPresigned.json();
+
+      const resUpload = await fetch(json.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type || "application/pdf" },
+        body: file,
+      });
+
+      if (!resUpload.ok) {
+        throw new Error(`Falha ao enviar arquivo diretamente para o R2 (HTTP ${resUpload.status})`);
+      }
+
+      setForm(prev => ({ ...prev, arquivo_r2_url: json.publicUrl, arquivo_nome: json.fileName }));
+      setPdfPreview(json.publicUrl);
       setUploading(false);
-      return json.url;
+      return json.publicUrl;
     } catch (err: any) {
       showToast("error", "Erro no upload para o R2: " + err.message);
       setUploading(false);
