@@ -25,13 +25,14 @@ import {
 ───────────────────────────────────────── */
 
 export type DocumentoFormData = {
-  id?: number;
+  id?: number | string;
   categoria: CategoriaForm;
   titulo: string;
   tipo: string;
   tipoCustom?: string;
   numero: string;
   ano: number;
+  ordem?: number;
   descricao: string;
   orgao: string;
   data_publicacao: string;
@@ -68,12 +69,18 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
   const emptyForm: DocumentoFormData = {
     categoria: categoriaInicial ?? "leis-normas",
     titulo: "",
-    tipo: "Lei",
+    tipo:
+      categoriaInicial === "prestacao-contas"
+        ? "PPA"
+        : categoriaInicial === "publicacoes-oficiais"
+          ? "Boletim"
+          : "Lei",
     tipoCustom: "",
     numero: "",
     ano: new Date().getFullYear(),
+    ordem: 1,
     descricao: "",
-    orgao: "",
+    orgao: categoriaInicial === "prestacao-contas" ? "Prefeitura Municipal de Padre Marcos" : "",
     data_publicacao: "",
     publicado: true,
     slug: "",
@@ -108,6 +115,12 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
   }
 
   const tabelaDestino = CATEGORIA_TABELA[form.categoria];
+  const rotaListagem =
+    tabelaDestino === "publicacoes"
+      ? "/admin/publicacoes"
+      : tabelaDestino === "planejamento_documentos"
+        ? "/admin/prestacao-contas"
+        : "/admin/legislacoes";
 
   /* ── Tipos disponíveis conforme categoria ── */
   const tiposDisponiveis = 
@@ -153,8 +166,8 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
         body: JSON.stringify({
           fileName: file.name,
           fileType: file.type || "application/pdf",
-          tabela: tabelaDestino,
-          tipo: tabelaDestino === "legislacoes" ? form.tipo : "publicacao",
+          tabela: tabelaDestino === "planejamento_documentos" ? "prestacao-contas" : tabelaDestino,
+          tipo: tabelaDestino === "publicacoes" ? "publicacao" : tipoExibicao,
           ano: String(form.ano || new Date().getFullYear()),
         }),
       });
@@ -195,7 +208,7 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
   }
 
   /* ── Slug único ── */
-  async function gerarSlugUnico(slugBase: string, idToIgnore?: number) {
+  async function gerarSlugUnico(slugBase: string, idToIgnore?: number | string) {
     let query = supabase
       .from("legislacoes")
       .select("id")
@@ -253,37 +266,61 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
       updated_at: new Date().toISOString(),
     };
 
-    let payload: Record<string, any>;
-
-    if (tabelaDestino === "legislacoes") {
-      payload = {
-        ...basePayload,
-        tipo: tipoExibicao,
-        numero: form.numero.trim() || null,
-        ano: Number(form.ano),
-        slug: slugFinal,
-      };
-    } else {
-      payload = {
-        titulo: form.titulo.trim(),
-        descricao: form.descricao.trim() || null,
-        data_publicacao: form.data_publicacao || null,
-        arquivo_url: finalUrl || null,
-        arquivo_nome: file?.name || null,
-        tipo: tipoExibicao,
-        categoria: ["PPA", "LDO", "LOA"].includes(tipoExibicao) ? "PLANEJAMENTO_ORCAMENTARIO" : null,
-        exercicio: Number(form.ano),
-      };
-    }
-
     let dbError: any = null;
 
-    if (mode === "nova") {
-      const { error } = await supabase.from(tabelaDestino).insert([payload]);
-      dbError = error;
+    if (tabelaDestino === "planejamento_documentos") {
+      try {
+        const res = await fetch("/api/admin/prestacao-contas", {
+          method: mode === "nova" ? "POST" : "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: initialData?.id,
+            titulo: form.titulo.trim(),
+            descricao: form.descricao.trim() || null,
+            orgao: form.orgao.trim() || "Prefeitura Municipal de Padre Marcos",
+            data_publicacao: form.data_publicacao || null,
+            arquivo_url: finalUrl || null,
+            arquivo_nome: file?.name || form.arquivo_nome || null,
+            tipo: tipoExibicao,
+            exercicio: Number(form.ano),
+            ativo: form.publicado,
+            ordem: Number(form.ordem) || 1,
+          }),
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          dbError = { message: errJson.error || `HTTP ${res.status}` };
+        }
+      } catch (err: any) {
+        dbError = { message: err.message };
+      }
     } else {
-      const { error } = await supabase.from(tabelaDestino).update(payload).eq("id", initialData!.id!);
-      dbError = error;
+      let payload: Record<string, any>;
+
+      if (tabelaDestino === "legislacoes") {
+        payload = {
+          ...basePayload,
+          tipo: tipoExibicao,
+          numero: form.numero.trim() || null,
+          ano: Number(form.ano),
+          slug: slugFinal,
+        };
+      } else {
+        payload = {
+          ...basePayload,
+          tipo: tipoExibicao,
+          numero: form.numero.trim() || null,
+          ano: String(form.ano),
+        };
+      }
+
+      if (mode === "nova") {
+        const { error } = await supabase.from(tabelaDestino).insert([payload]);
+        dbError = error;
+      } else {
+        const { error } = await supabase.from(tabelaDestino).update(payload).eq("id", initialData!.id!);
+        dbError = error;
+      }
     }
 
     setSaving(false);
@@ -296,7 +333,7 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
 
     showToast("success", mode === "nova" ? "Documento cadastrado!" : "Documento atualizado!");
     setTimeout(() => {
-      router.push(tabelaDestino === "publicacoes" ? "/admin/publicacoes" : "/admin/legislacoes");
+      router.push(rotaListagem);
     }, 1200);
   }
 
@@ -321,7 +358,7 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
         {/* Header */}
         <div className="flex items-center gap-3">
           <Link
-            href={tabelaDestino === "publicacoes" ? "/admin/publicacoes" : "/admin/legislacoes"}
+            href={rotaListagem}
             className="p-2 hover:bg-gray-100 rounded-xl transition text-gray-700"
           >
             <ArrowLeft size={20} />
@@ -436,9 +473,12 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
                     onClick={() => {
                       set("categoria", cat);
                       // Reset tipo ao mudar de categoria
-                      const defaultTipo = cat === "leis-normas" ? "Lei" : cat === "prestacao-contas" ? "RGF" : "Boletim";
+                      const defaultTipo = cat === "leis-normas" ? "Lei" : cat === "prestacao-contas" ? "PPA" : "Boletim";
                       set("tipo", defaultTipo);
                       set("tipoCustom", "");
+                      if (cat === "prestacao-contas" && !form.orgao) {
+                        set("orgao", "Prefeitura Municipal de Padre Marcos");
+                      }
                     }}
                     className={`flex-1 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all border-2 ${
                       form.categoria === cat
@@ -488,6 +528,9 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
                   {tiposDisponiveis.map(t => (
                     <option key={t} value={t}>{t}</option>
                   ))}
+                  {form.tipo && form.tipo !== "__outro__" && !(tiposDisponiveis as readonly string[]).includes(form.tipo) && (
+                    <option value={form.tipo}>{form.tipo}</option>
+                  )}
                   <option value="__outro__">Outro...</option>
                 </select>
 
@@ -504,19 +547,35 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
                 )}
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-gray-700 uppercase tracking-wider">Número</label>
-                <input
-                  type="text"
-                  value={form.numero}
-                  onChange={e => set("numero", e.target.value)}
-                  placeholder={form.categoria === "leis-normas" ? "Ex: 831" : "Opcional"}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-[#0B3D91]/30 focus:border-[#0B3D91] transition text-sm text-gray-900"
-                />
-              </div>
+              {tabelaDestino === "planejamento_documentos" ? (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-gray-700 uppercase tracking-wider">Ordem</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.ordem ?? 1}
+                    onChange={e => set("ordem", parseInt(e.target.value) || 1)}
+                    title="1 = Documento principal (PPA/LDO/LOA), 2+ = Anexos"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-[#0B3D91]/30 focus:border-[#0B3D91] transition text-sm text-gray-900"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-gray-700 uppercase tracking-wider">Número</label>
+                  <input
+                    type="text"
+                    value={form.numero}
+                    onChange={e => set("numero", e.target.value)}
+                    placeholder={form.categoria === "leis-normas" ? "Ex: 831" : "Opcional"}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-[#0B3D91]/30 focus:border-[#0B3D91] transition text-sm text-gray-900"
+                  />
+                </div>
+              )}
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-gray-700 uppercase tracking-wider">Ano <span className="text-red-600">*</span></label>
+                <label className="text-xs font-bold text-gray-700 uppercase tracking-wider">
+                  {tabelaDestino === "planejamento_documentos" ? "Exercício (Ano)" : "Ano"} <span className="text-red-600">*</span>
+                </label>
                 <input
                   required
                   type="number"
@@ -530,14 +589,14 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
             </div>
 
             {/* Órgão */}
-            {tabelaDestino === "legislacoes" && (
+            {(tabelaDestino === "legislacoes" || tabelaDestino === "planejamento_documentos") && (
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-gray-700 uppercase tracking-wider">Órgão Emissor</label>
                 <input
                   type="text"
                   value={form.orgao}
                   onChange={e => set("orgao", e.target.value)}
-                  placeholder="Ex: Câmara Municipal de Padre Marcos"
+                  placeholder="Ex: Prefeitura Municipal de Padre Marcos"
                   className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-[#0B3D91]/30 focus:border-[#0B3D91] transition text-sm text-gray-900"
                 />
               </div>
@@ -602,7 +661,7 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
             </div>
 
             {/* Publicado */}
-            {tabelaDestino === "legislacoes" && (
+            {(tabelaDestino === "legislacoes" || tabelaDestino === "planejamento_documentos") && (
               <div className="border-t border-gray-100 pt-4">
                 <label className="flex items-center gap-3 cursor-pointer group">
                   <div className="relative">
@@ -633,7 +692,7 @@ export default function DocumentoForm({ initialData, mode, categoriaInicial }: P
           {/* ── Ações ── */}
           <div className="flex flex-col sm:flex-row items-center gap-3 pb-6">
             <Link
-              href={tabelaDestino === "publicacoes" ? "/admin/publicacoes" : "/admin/legislacoes"}
+              href={rotaListagem}
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 border border-gray-200 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
             >
               <ArrowLeft size={16} />

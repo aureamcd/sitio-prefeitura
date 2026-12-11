@@ -528,7 +528,7 @@ function PrestacaoContasTab({ filters }: { filters: FilterValues }) {
 // Aba 4: Julgamento das Contas — Critérios 11.3 e 11.4
 // ============================================================================
 function JulgamentoContasTab({ filters }: { filters: FilterValues }) {
-  const { docs, loading } = useDocumentos(filters, 'PARECER_TCE');
+  const { docs, loading } = useDocumentos(filters, ['PARECER_TCE', 'JULGAMENTO_CAMARA']);
 
   const grouped = useMemo(() => {
     const map = new Map<number, any[]>();

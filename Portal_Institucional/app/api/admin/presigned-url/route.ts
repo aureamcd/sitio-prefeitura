@@ -35,6 +35,9 @@ export async function POST(request: Request) {
     const t = tabela ? normalize(String(tabela)) : "";
     const tipoNorm = tipo ? normalize(String(tipo)) : "";
 
+    const yearFolder = ano || new Date().getFullYear().toString();
+    let customPath: string | null = null;
+
     if (t === "legislacoes" || t === "leis_normas" || (!t && tipoNorm)) {
       if (tipoNorm === "lei" || tipoNorm === "lei complementar") folder = "leis";
       else if (tipoNorm === "decreto") folder = "decretos";
@@ -47,8 +50,12 @@ export async function POST(request: Request) {
       else folder = "documentos-setoriais";
     } else if (t === "publicacoes") {
       folder = "publicacoes";
-    } else if (t === "prestacao-contas" || t === "prestacao_contas") {
-      folder = "prestacao-contas";
+    } else if (t === "prestacao-contas" || t === "prestacao_contas" || t === "planejamento_documentos") {
+      if (["ppa", "ldo", "loa"].includes(tipoNorm)) {
+        customPath = `planejamento/${yearFolder}/${tipoNorm.toUpperCase()}/${safeFileName}`;
+      } else {
+        folder = "prestacao-contas";
+      }
     } else if (t.includes("contratos")) {
       folder = "contratos";
     } else if (t.includes("licitacoes")) {
@@ -69,8 +76,7 @@ export async function POST(request: Request) {
       folder = "despesas";
     }
 
-    const yearFolder = ano || new Date().getFullYear().toString();
-    const filePath = `${folder}/${yearFolder}/${safeFileName}`;
+    const filePath = customPath || `${folder}/${yearFolder}/${safeFileName}`;
 
     const command = new PutObjectCommand({
       Bucket: process.env.R2_BUCKET_NAME || process.env.R2_BUCKET,

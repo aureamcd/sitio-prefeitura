@@ -3,32 +3,32 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createBrowserClient } from "@/lib/supabase/client";
+import { TIPOS_PRESTACAO_CONTAS } from "@/lib/types/tipos-documento";
 import {
   FileText, Plus, Search, Pencil, Trash2, ExternalLink,
   ChevronLeft, ChevronRight, Loader2, AlertTriangle,
   CheckCircle2, XCircle, RefreshCw, X, FileUp, Upload
 } from "lucide-react";
 
-const TIPOS = [
-  "Ofício", "Edital", "Ata", "Notificação", "Comunicado", 
-  "Nota", "Calendário", "Despacho", "Questionário", 
-  "Boletim", "Protocolo", "Requerimento", "Outros"
-];
+const TIPOS = [...TIPOS_PRESTACAO_CONTAS];
 
 const PER_PAGE = 15;
 
 type Pub = {
-  id: number;
+  id: string;
   titulo: string;
   descricao: string | null;
-  numero: string | null;
+  numero?: string | null;
   ano: string | null;
+  exercicio?: number | null;
   tipo: string | null;
+  categoria?: string | null;
+  ordem?: number | null;
+  ativo?: boolean | null;
   data_publicacao: string | null;
   arquivo_url: string | null;
   arquivo_r2_url: string | null;
-  arquivo_drive_id: string | null;
+  arquivo_nome?: string | null;
   created_at: string | null;
 };
 
@@ -41,18 +41,17 @@ export default function AdminPrestacaoContasPage() {
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroAno, setFiltroAno] = useState("");
   const [page, setPage] = useState(1);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
 
   // Bulk Upload States
   const [showBulkModal, setShowBulkModal] = useState(false);
-  const [bulkTipo, setBulkTipo] = useState("Edital");
+  const [bulkTipo, setBulkTipo] = useState<string>("PPA");
   const [bulkAno, setBulkAno] = useState(new Date().getFullYear().toString());
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
 
-  const supabase = createBrowserClient();
   const router = useRouter();
 
   useEffect(() => { fetchAll(); }, []);
@@ -122,12 +121,19 @@ export default function AdminPrestacaoContasPage() {
   async function handleDelete() {
     if (!deleteId) return;
     setDeleting(true);
-    const { error } = await supabase.from("publicacoes").delete().eq("id", deleteId);
-    if (error) {
-      showToast("error", "Erro ao excluir: " + error.message);
-    } else {
-      setItems(prev => prev.filter(i => i.id !== deleteId));
-      showToast("success", "Prestação de Contas excluída com sucesso.");
+    try {
+      const res = await fetch(`/api/admin/prestacao-contas?id=${encodeURIComponent(deleteId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast("error", "Erro ao excluir: " + (err.error || res.statusText));
+      } else {
+        setItems(prev => prev.filter(i => i.id !== deleteId));
+        showToast("success", "Documento excluído com sucesso.");
+      }
+    } catch (err: any) {
+      showToast("error", "Erro ao excluir: " + err.message);
     }
     setDeleteId(null);
     setDeleting(false);
@@ -190,15 +196,23 @@ export default function AdminPrestacaoContasPage() {
           throw new Error(`Erro no upload direto R2 (HTTP ${resPut.status})`);
         }
 
-        const { error } = await supabase.from("publicacoes").insert([{
-          titulo: "Documento pendente (" + file.name + ")",
-          tipo: bulkTipo,
-          ano: bulkAno,
-          arquivo_r2_url: data.publicUrl,
-        }]);
-        
-        if (error) {
-          errors.push(`${file.name}: erro ao salvar no banco - ${error.message}`);
+        const resSave = await fetch("/api/admin/prestacao-contas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            titulo: file.name.replace(/\.pdf$/i, ""),
+            tipo: bulkTipo,
+            exercicio: Number(bulkAno) || new Date().getFullYear(),
+            arquivo_url: data.publicUrl,
+            arquivo_nome: file.name,
+            ativo: true,
+            ordem: 1,
+          }),
+        });
+
+        if (!resSave.ok) {
+          const errJson = await resSave.json().catch(() => ({}));
+          errors.push(`${file.name}: erro ao salvar no banco - ${errJson.error || resSave.statusText}`);
         } else {
           successCount++;
         }
@@ -231,13 +245,16 @@ export default function AdminPrestacaoContasPage() {
   }
 
   const TIPO_COLOR: Record<string, string> = {
-    "Edital": "bg-blue-100 text-blue-700",
-    "Ata": "bg-purple-100 text-purple-700",
-    "Ofício": "bg-orange-100 text-orange-700",
-    "Comunicado": "bg-teal-700 text-white",
-    "Notificação": "bg-indigo-100 text-indigo-700",
-    "Boletim": "bg-cyan-100 text-cyan-700",
-    "Protocolo": "bg-rose-100 text-rose-700",
+    "PPA": "bg-blue-100 text-blue-700",
+    "LDO": "bg-indigo-100 text-indigo-700",
+    "LOA": "bg-emerald-100 text-emerald-700",
+    "RGF": "bg-purple-100 text-purple-700",
+    "RREO": "bg-cyan-100 text-cyan-700",
+    "BALANCO_GERAL": "bg-amber-100 text-amber-800",
+    "RELATORIO_GESTAO": "bg-orange-100 text-orange-700",
+    "PARECER_TCE": "bg-rose-100 text-rose-700",
+    "JULGAMENTO_CAMARA": "bg-red-100 text-red-700",
+    "PLANO_ESTRATEGICO": "bg-teal-100 text-teal-800",
   };
 
   return (
@@ -370,7 +387,7 @@ export default function AdminPrestacaoContasPage() {
               <FileText className="w-6 h-6 text-blue-600" />
             </div>
             <div>
-              <h1 className="text-2xl font-black text-gray-900">Prestação de Contas Oficiais</h1>
+              <h1 className="text-2xl font-black text-gray-900">Planejamento e Prestação de Contas</h1>
               <p className="text-sm text-gray-700">{items.length} registros no banco</p>
             </div>
           </div>
@@ -397,7 +414,7 @@ export default function AdminPrestacaoContasPage() {
             className="flex items-center gap-2 px-5 py-2.5 bg-[#0B3D91] text-white rounded-xl text-sm font-bold hover:bg-[#0a3280] transition shadow-sm"
           >
             <Plus size={18} />
-            Nova Prestação de Contas
+            Novo Documento
           </Link>
         </div>
       </div>
@@ -483,16 +500,23 @@ export default function AdminPrestacaoContasPage() {
                       onClick={() => router.push(`/admin/prestacao-contas/${item.id}/editar`)}
                       className="hover:bg-gray-50/50 transition-colors cursor-pointer"
                     >
-                    {/* Tipo + Número */}
+                    {/* Tipo + Exercício */}
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="space-y-1">
-                        {item.tipo && (
-                          <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${TIPO_COLOR[item.tipo] ?? "bg-gray-100 text-gray-600"}`}>
-                            {item.tipo}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {item.tipo && (
+                            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${TIPO_COLOR[item.tipo] ?? "bg-gray-100 text-gray-600"}`}>
+                              {item.tipo}
+                            </span>
+                          )}
+                          {item.ativo === false && (
+                            <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-gray-200 text-gray-600">
+                              Oculto
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-gray-700 font-medium">
-                          {item.numero ? `Nº ${item.numero}/${item.ano ?? ""}` : `S/N${item.ano ? `/${item.ano}` : ""}`}
+                          Exercício {item.ano ?? "—"}
                         </p>
                       </div>
                     </td>

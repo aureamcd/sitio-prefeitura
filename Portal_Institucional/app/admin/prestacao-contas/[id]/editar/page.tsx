@@ -12,7 +12,7 @@ export default async function EditarPrestacaoContasPage(props: { params: Promise
     .schema("transparencia")
     .from("planejamento_documentos")
     .select("*")
-    .eq("id", Number(id))
+    .eq("id", id)
     .single();
 
   if (error || !row) {
@@ -35,13 +35,14 @@ export default async function EditarPrestacaoContasPage(props: { params: Promise
   const data = {
     id:              row.id,
     titulo:          row.titulo          ?? "",
-    tipo:            row.tipo            ?? row.categoria ?? "RGF",
-    numero:          row.numero          ?? "",
+    tipo:            row.tipo            ?? "PPA",
+    numero:          "",
     ano:             row.exercicio       ? Number(row.exercicio) : new Date().getFullYear(),
     descricao:       row.descricao       ?? "",
-    orgao:           row.orgao           ?? "",
+    orgao:           row.orgao           ?? "Prefeitura Municipal de Padre Marcos",
     data_publicacao: row.data_publicacao ?? "",
-    publicado:       row.publicado       ?? false,
+    publicado:       row.ativo           ?? true,
+    ordem:           row.ordem           ?? 1,
     arquivo_r2_url:  row.arquivo_url     ?? "",
     arquivo_nome:    row.arquivo_nome    ?? "",
   };
