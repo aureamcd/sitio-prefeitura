@@ -41,7 +41,7 @@ export default function ConselhoEducacaoPage() {
             </div>
             <div>
               <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold">Telefone (Secretaria de Educação)</p>
-              <p className="text-sm font-semibold text-gray-800">(89) 98116-0000</p>
+              <p className="text-sm font-semibold text-gray-800">(89) 98116-0296</p>
             </div>
           </div>
         </div>

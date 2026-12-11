@@ -137,7 +137,7 @@ export default function EstruturaOrganizacionalPage() {
               <p className="font-black">Sede Administrative da Prefeitura</p>
               <p className="text-gray-600 mt-1 leading-relaxed">
                 Rua Anfrísio Macedo, nº 150, Centro,<br />
-                Padre Marcos - PI, CEP: 64.608-000
+                Padre Marcos - PI, CEP: 64.680-000
               </p>
               <div className="mt-2 space-y-1">
                 <p className="text-gray-600 flex items-center gap-2">
@@ -285,7 +285,7 @@ export default function EstruturaOrganizacionalPage() {
                   <div className="flex gap-3">
                     <MapPin size={16} className="text-gray-400 shrink-0 mt-0.5" />
                     <p className="text-xs text-gray-600 leading-relaxed">
-                      Rua Anfrísio Macedo, nº 150, Centro, Padre Marcos - PI, CEP: 64.608-000
+                      Rua Anfrísio Macedo, nº 150, Centro, Padre Marcos - PI, CEP: 64.680-000
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
