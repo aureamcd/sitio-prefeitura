@@ -19,6 +19,7 @@ const CATEGORIAS = [
   { value: "obras", label: "Obras" },
   { value: "assistencia", label: "Assistência Social" },
   { value: "esporte", label: "Esporte" },
+  { value: "cultura", label: "Cultura" },
   { value: "licitacao", label: "Licitação" },
 ];
 

@@ -19,6 +19,7 @@ export default function NewsFilters({ categoria, periodo, view }: NewsFiltersPro
         { value: "obras", label: "Obras", base: "bg-orange-100 text-orange-700", active: "bg-orange-800 text-white" },
         { value: "assistencia", label: "Social", base: "bg-purple-100 text-purple-700", active: "bg-purple-800 text-white" },
         { value: "esporte", label: "Esporte", base: "bg-red-100 text-red-700", active: "bg-red-800 text-white" },
+        { value: "cultura", label: "Cultura", base: "bg-pink-100 text-pink-700", active: "bg-pink-800 text-white" },
     ];
 
     const periodos = [

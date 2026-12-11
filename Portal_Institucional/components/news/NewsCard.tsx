@@ -28,6 +28,8 @@ function getCategoriaInfo(cat?: string) {
       return { label: "Social", color: "bg-purple-100 text-purple-700" };
     case "esporte":
       return { label: "Esporte", color: "bg-red-100 text-red-700" };
+    case "cultura":
+      return { label: "Cultura", color: "bg-pink-100 text-pink-700" };
     default:
       return { label: "Geral", color: "bg-gray-100 text-gray-600" };
   }

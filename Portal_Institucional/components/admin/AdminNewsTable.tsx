@@ -50,6 +50,7 @@ const categoryLabels: Record<string, string> = {
   obras: "Obras",
   assistencia: "Social",
   esporte: "Esporte",
+  cultura: "Cultura",
   licitacao: "Licitação",
 };
 
@@ -59,6 +60,7 @@ const categoryColors: Record<string, string> = {
   obras: "bg-orange-50 text-orange-700 border-orange-200",
   assistencia: "bg-purple-50 text-purple-700 border-purple-200",
   esporte: "bg-red-50 text-red-700 border-red-200",
+  cultura: "bg-pink-50 text-pink-700 border-pink-200",
   licitacao: "bg-gray-50 text-gray-700 border-gray-200",
 };
 

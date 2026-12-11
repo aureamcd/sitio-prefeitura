@@ -90,6 +90,7 @@ export default async function NoticiaPage({
         obras: "bg-orange-500",
         assistencia: "bg-purple-500",
         esporte: "bg-red-500",
+        cultura: "bg-pink-500",
     };
     const categoryLabels: Record<string, string> = {
         saude: "Saúde",
@@ -97,6 +98,7 @@ export default async function NoticiaPage({
         obras: "Obras",
         assistencia: "Social",
         esporte: "Esporte",
+        cultura: "Cultura",
     };
     const topBarColor = categoryColors[mainCategory] || "bg-gray-300";
 
@@ -128,6 +130,7 @@ export default async function NoticiaPage({
                                         obras: "bg-orange-50 text-orange-700 border-orange-100",
                                         assistencia: "bg-purple-50 text-purple-700 border-purple-100",
                                         esporte: "bg-red-50 text-red-700 border-red-100",
+                                        cultura: "bg-pink-50 text-pink-700 border-pink-100",
                                     };
                                     return (
                                         <span key={cat} className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${badgeColors[cat] || "bg-gray-50 text-gray-600 border-gray-100"}`}>
